@@ -9,8 +9,8 @@ body.theme-v2 {
   --color-muted-fg: #94a3b8;
   --color-border: #1e293b;
   --color-destructive: #f87171;
-  --color-scalp: #059669;
-  --color-hair: #2563eb;
+  --color-scalp: #002d14;
+  --color-hair: #3c004b;
   --shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
   background:
     radial-gradient(1200px 500px at 10% -10%, rgba(5, 150, 105, 0.16), transparent 50%),

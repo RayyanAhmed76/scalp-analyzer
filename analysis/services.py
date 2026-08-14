@@ -143,7 +143,7 @@ def _attach_mask_files(analysis: Analysis, result) -> None:
 def run_analysis(analysis: Analysis, checkpoint_path: str | None = None) -> Analysis:
     """Run segmentation and store independent scalp/hair mask files.
 
-    Always uses Region V2 (v2_best.pt) unless an explicit non-V1/V3 path is given.
+    Always uses Region V4 (v4_best.pt) unless an explicit non-V1/V3 path is given.
     """
     analysis.status = AnalysisStatus.PROCESSING
     analysis.error_message = ""
@@ -151,7 +151,7 @@ def run_analysis(analysis: Analysis, checkpoint_path: str | None = None) -> Anal
 
     if checkpoint_path is None:
         checkpoint_path = str(
-            getattr(settings, "CHECKPOINT_V2_BEST", settings.BASE_DIR / "models" / "checkpoints" / "v2_best.pt")
+            getattr(settings, "CHECKPOINT_V4_BEST", settings.BASE_DIR / "models" / "checkpoints" / "v4_best.pt")
         )
 
     try:

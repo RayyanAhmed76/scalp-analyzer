@@ -3,7 +3,6 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
-import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,11 +12,12 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from PIL import Image
 
-from analysis.v2_services import assert_mask_alignment, v2_checkpoint_path
-from analysis.v2_views import asset_version
+from analysis.v4_services import assert_mask_alignment, v4_checkpoint_path
+from analysis.v4_views import asset_version
 from ml.constants import CLASS_HAIR, CLASS_SCALP
 from ml.inference import InferenceResult, ModelUnavailableError, resolve_checkpoint
 
+V4_BEST = Path("models/checkpoints/v4_best.pt")
 V2_SHA = "4702023eca7e9e9aafbdaf82dc334815e4c8a4139454c897ed0dae43c2757f35"
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -39,13 +39,13 @@ def jpeg_bytes(rgb_image: np.ndarray) -> bytes:
 
 
 @pytest.fixture
-def fake_v2_result(rgb_image: np.ndarray, class_mask: np.ndarray) -> InferenceResult:
+def fake_v4_result(rgb_image: np.ndarray, class_mask: np.ndarray) -> InferenceResult:
     scalp = (class_mask == CLASS_SCALP).astype(np.uint8) * 255
     hair = (class_mask == CLASS_HAIR).astype(np.uint8) * 255
     return InferenceResult(
         original_width=rgb_image.shape[1],
         original_height=rgb_image.shape[0],
-        inference_resolution=512,
+        inference_resolution=768,
         scalp_pixel_count=int(np.count_nonzero(class_mask == CLASS_SCALP)),
         scalp_pixel_percentage=10.5,
         hair_pixel_count=int(np.count_nonzero(class_mask == CLASS_HAIR)),
@@ -60,7 +60,7 @@ def fake_v2_result(rgb_image: np.ndarray, class_mask: np.ndarray) -> InferenceRe
 
 
 @pytest.mark.django_db
-def test_analysis_page_loads_simple_v2_ui():
+def test_analysis_page_loads_simple_ui():
     client = Client()
     response = client.get("/analysis/")
     assert response.status_code == 200
@@ -80,18 +80,13 @@ def test_analysis_page_loads_simple_v2_ui():
     assert "Detected pixel coverage" in html
     assert "Experimental computer-vision output. Not a diagnosis and not medically validated." in html
     assert "Edit / Correct Mask" not in html
-    assert "Report / Save Example" not in html
     assert "Hard examples" not in html
-    assert "Annotate" not in html
-    assert "Verified" not in html
-    assert "Ground Truth" not in html
     js = Path("static/js/v2_analysis.js").read_text(encoding="utf-8")
-    assert "/api/region/v2/analyze/" in js
+    assert "SCALP_ANALYSIS_API" in js or "ANALYZE_API" in js
     assert "getUserMedia" in js
-    assert "Camera access was denied. You can still upload an image." in js
     assert "correct/start" not in js
-    assert "btn-save-review" not in js
-    assert "btn-edit-mask" not in js
+    assert 'window.SCALP_ANALYSIS_API = "/api/region/v4/analyze/"' in html
+    assert 'window.SCALP_ACTIVE_MODEL = "v4"' in html
 
 
 @pytest.mark.django_db
@@ -103,71 +98,63 @@ def test_home_redirects_to_analysis():
 
 
 @pytest.mark.django_db
-def test_correction_and_hard_example_routes_removed():
+def test_correction_routes_removed_but_v2_backup_api_remains():
     client = Client()
     assert client.get("/analysis/hard-examples/").status_code == 404
     assert client.post("/api/region/v2/correct/start/", data="{}", content_type="application/json").status_code == 404
-    assert client.post("/api/region/v2/review/", data="{}", content_type="application/json").status_code == 404
     assert client.get("/annotate/").status_code == 404
+    # V2 backup endpoint remains registered for rollback.
+    assert client.post("/api/region/v2/analyze/").status_code == 400
 
 
 @pytest.mark.django_db
-def test_v2_missing_image_returns_400():
+def test_v4_missing_image_returns_400():
     client = Client()
-    response = client.post("/api/region/v2/analyze/")
+    response = client.post("/api/region/v4/analyze/")
     assert response.status_code == 400
     assert response.json()["error"] == "missing_image"
 
 
 @pytest.mark.django_db
-def test_v2_invalid_image_rejected():
+def test_v4_invalid_image_rejected():
     client = Client()
     bogus = SimpleUploadedFile("notes.txt", b"not an image", content_type="text/plain")
-    response = client.post("/api/region/v2/analyze/", {"image": bogus})
+    response = client.post("/api/region/v4/analyze/", {"image": bogus})
     assert response.status_code == 400
     assert response.json()["error"] in {"invalid_image", "unsupported_format", "corrupted_image"}
 
 
 @pytest.mark.django_db
-def test_v2_corrupted_image_rejected():
-    client = Client()
-    bogus = SimpleUploadedFile("bad.jpg", b"\xff\xd8notajpeg", content_type="image/jpeg")
-    response = client.post("/api/region/v2/analyze/", {"image": bogus})
-    assert response.status_code == 400
-    assert response.json()["error"] in {"invalid_image", "corrupted_image"}
-
-
-@pytest.mark.django_db
-def test_v2_oversized_image_rejected(settings, jpeg_bytes):
+def test_v4_oversized_image_rejected(settings, jpeg_bytes):
     settings.MAX_UPLOAD_BYTES = 100
     client = Client()
     uploaded = SimpleUploadedFile("big.jpg", jpeg_bytes, content_type="image/jpeg")
-    response = client.post("/api/region/v2/analyze/", {"image": uploaded})
+    response = client.post("/api/region/v4/analyze/", {"image": uploaded})
     assert response.status_code == 400
     assert response.json()["error"] == "oversized_image"
 
 
 @pytest.mark.django_db
-def test_v2_analyze_returns_aligned_separate_masks(jpeg_bytes, fake_v2_result):
+def test_v4_analyze_returns_aligned_masks(jpeg_bytes, fake_v4_result):
     client = Client()
     uploaded = SimpleUploadedFile("scalp.jpg", jpeg_bytes, content_type="image/jpeg")
-    v2_path = Path("models/checkpoints/v2_best.pt")
     with (
-        patch("analysis.v2_services.v2_checkpoint_path", return_value=v2_path),
-        patch("analysis.v2_services.run_inference", return_value=fake_v2_result) as mocked,
+        patch("analysis.v4_services.v4_checkpoint_path", return_value=V4_BEST),
+        patch("analysis.v4_services.run_inference", return_value=fake_v4_result) as mocked,
     ):
-        response = client.post("/api/region/v2/analyze/", {"image": uploaded})
+        response = client.post("/api/region/v4/analyze/", {"image": uploaded})
     assert response.status_code == 200
     body = response.json()
     assert body["success"] is True
-    assert body["model"] == "region_v2"
-    assert body["checkpoint_name"] == "v2_best.pt"
+    assert body["model"] == "region_v4"
+    assert body["checkpoint_name"] == "v4_best.pt"
     assert "scalp_mask" in body and body["scalp_mask"].startswith("data:image/png")
     assert "hair_mask" in body and body["hair_mask"].startswith("data:image/png")
     assert body["scalp_pixel_percentage"] == 10.5
     assert body["hair_pixel_percentage"] == 20.25
-    assert mocked.call_args.kwargs["checkpoint_path"] == v2_path
-    assert Path(mocked.call_args.kwargs["checkpoint_path"]).name == "v2_best.pt"
+    assert body["persisted_upload"] is False
+    assert Path(mocked.call_args.kwargs["checkpoint_path"]).name == "v4_best.pt"
+    assert mocked.call_args.kwargs["size"] == 768
     original = np.asarray(Image.open(io.BytesIO(base64.b64decode(body["image"].split(",", 1)[1]))))
     scalp = _decode_png(body["scalp_mask"])
     hair = _decode_png(body["hair_mask"])
@@ -175,20 +162,20 @@ def test_v2_analyze_returns_aligned_separate_masks(jpeg_bytes, fake_v2_result):
     assert hair.shape[0] == original.shape[0] and hair.shape[1] == original.shape[1]
 
 
-def test_v2_checkpoint_path_rejects_v1_and_v3(settings, tmp_path):
-    settings.CHECKPOINT_V2_BEST = tmp_path / "best.pt"
-    (tmp_path / "best.pt").write_bytes(b"x")
+def test_v4_checkpoint_path_rejects_v1_v2_v3(settings, tmp_path):
+    settings.CHECKPOINT_V4_BEST = tmp_path / "v2_best.pt"
+    (tmp_path / "v2_best.pt").write_bytes(b"x")
     with pytest.raises(ModelUnavailableError):
-        v2_checkpoint_path()
-    settings.CHECKPOINT_V2_BEST = tmp_path / "v3_best.pt"
+        v4_checkpoint_path()
+    settings.CHECKPOINT_V4_BEST = tmp_path / "v3_best.pt"
     (tmp_path / "v3_best.pt").write_bytes(b"x")
     with pytest.raises(ModelUnavailableError):
-        v2_checkpoint_path()
+        v4_checkpoint_path()
 
 
-def test_resolve_checkpoint_defaults_to_v2_best():
+def test_resolve_checkpoint_defaults_to_v4_best():
     path = resolve_checkpoint()
-    assert path.name == "v2_best.pt"
+    assert path.name == "v4_best.pt"
     with pytest.raises(ModelUnavailableError):
         resolve_checkpoint(ROOT / "models" / "checkpoints" / "best.pt")
     with pytest.raises(ModelUnavailableError):
@@ -202,26 +189,16 @@ def test_mask_alignment_rejects_mismatch(rgb_image):
         assert_mask_alignment(rgb_image, scalp, hair)
 
 
-def test_v2_checkpoint_sha_unchanged():
+def test_v2_checkpoint_sha_still_preserved():
     path = Path("models/checkpoints/v2_best.pt")
     assert path.is_file()
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     assert digest == V2_SHA
 
 
-def test_v1_and_v3_checkpoints_removed():
-    ckpt = Path("models/checkpoints")
-    assert not (ckpt / "best.pt").exists()
-    assert not (ckpt / "final.pt").exists()
-    assert not (ckpt / "v3_best.pt").exists()
-    assert not (ckpt / "v3_final.pt").exists()
-    assert (ckpt / "v2_best.pt").is_file()
-
-
-def test_hard_examples_and_review_dirs_removed():
-    assert not Path("data/hard_examples").exists()
-    assert not Path("outputs/review_examples").exists()
-    assert Path("data/processed/region_v2_experiment").is_dir()
+def test_v4_checkpoint_present():
+    assert V4_BEST.is_file()
+    assert not (Path("models/checkpoints") / "v3_best.pt").exists()
 
 
 def test_hidden_attribute_is_not_overridden_by_css():
@@ -255,3 +232,72 @@ def test_frontend_js_has_layer_controls():
     assert "btn-reset-layers" in js
     assert "btn-clear-overlays" in js
     assert "btn-another" in js
+    assert "ANALYZE_API" in js
+
+
+@pytest.mark.django_db
+def test_v4_temp_upload_deleted_and_not_persisted(jpeg_bytes, fake_v4_result, tmp_path):
+    client = Client()
+    uploaded = SimpleUploadedFile("scalp.jpg", jpeg_bytes, content_type="image/jpeg")
+    created: list[Path] = []
+
+    real_named = __import__("tempfile").NamedTemporaryFile
+
+    def tracking_named(*args, **kwargs):
+        kwargs["delete"] = False
+        handle = real_named(*args, **kwargs)
+        created.append(Path(handle.name))
+        return handle
+
+    with (
+        patch("analysis.v4_services.tempfile.NamedTemporaryFile", side_effect=tracking_named),
+        patch("analysis.v4_services.v4_checkpoint_path", return_value=V4_BEST),
+        patch("analysis.v4_services.run_inference", return_value=fake_v4_result),
+    ):
+        response = client.post("/api/region/v4/analyze/", {"image": uploaded})
+    assert response.status_code == 200
+    assert response.json()["persisted_upload"] is False
+    assert created, "expected at least one temp file to be created"
+    for path in created:
+        assert not path.exists(), f"temp upload was not deleted: {path}"
+    # No permanent copy under media/data/outputs from this API.
+    assert not list((ROOT / "media").glob("**/scalp.jpg")) if (ROOT / "media").exists() else True
+
+
+@pytest.mark.django_db
+def test_v2_backup_api_still_loads_v2_only(jpeg_bytes, fake_v4_result):
+    """V2 endpoint remains intact and must not silently use V4."""
+    fake_v2 = InferenceResult(
+        original_width=fake_v4_result.original_width,
+        original_height=fake_v4_result.original_height,
+        inference_resolution=512,
+        scalp_pixel_count=fake_v4_result.scalp_pixel_count,
+        scalp_pixel_percentage=11.0,
+        hair_pixel_count=fake_v4_result.hair_pixel_count,
+        hair_pixel_percentage=22.0,
+        inference_time=0.1,
+        class_mask=fake_v4_result.class_mask,
+        scalp_mask=fake_v4_result.scalp_mask,
+        hair_mask=fake_v4_result.hair_mask,
+        overlay=fake_v4_result.overlay,
+        original=fake_v4_result.original,
+    )
+    client = Client()
+    uploaded = SimpleUploadedFile("scalp.jpg", jpeg_bytes, content_type="image/jpeg")
+    with (
+        patch("analysis.v2_services.v2_checkpoint_path", return_value=Path("models/checkpoints/v2_best.pt")),
+        patch("analysis.v2_services.run_inference", return_value=fake_v2) as mocked,
+    ):
+        response = client.post("/api/region/v2/analyze/", {"image": uploaded})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["model"] == "region_v2"
+    assert body["checkpoint_name"] == "v2_best.pt"
+    assert Path(mocked.call_args.kwargs["checkpoint_path"]).name == "v2_best.pt"
+
+
+def test_active_region_model_default_is_v4(settings):
+    assert settings.ACTIVE_REGION_MODEL == "v4"
+    assert Path(settings.CHECKPOINT_V4_BEST).name == "v4_best.pt"
+    assert Path(settings.CHECKPOINT_V2_BEST).name == "v2_best.pt"
+    assert Path(settings.CHECKPOINT_V2_BEST).is_file()

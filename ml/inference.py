@@ -77,25 +77,37 @@ _MODEL_CACHE: dict[str, torch.nn.Module] = {}
 
 
 def resolve_checkpoint(explicit: str | Path | None = None) -> Path:
-    """Resolve the active Region V2 checkpoint.
+    """Resolve the active Region V4 checkpoint.
 
-    Default and only production checkpoint is models/checkpoints/v2_best.pt.
-    Never falls back to V1 (best.pt) or V3 (v3_best.pt).
+    Default and only production checkpoint is models/checkpoints/v4_best.pt.
+    Never falls back to V1/V2/V3 production aliases.
     """
     if explicit:
         path = Path(explicit)
-        if path.name in {"best.pt", "final.pt", "v3_best.pt", "v3_final.pt"}:
-            raise ModelUnavailableError(
-                f"Refusing to load obsolete checkpoint {path.name}. "
-                "Active model is models/checkpoints/v2_best.pt."
-            )
+        if path.name in {
+            "best.pt",
+            "final.pt",
+            "v2_best.pt",
+            "v2_final.pt",
+            "v3_best.pt",
+            "v3_final.pt",
+        }:
+            # Explicit experimental CLIs may still pass v2_best / v4 paths;
+            # production default resolution refuses obsolete/non-active names
+            # only when they are requested as the *default* path. For explicit
+            # paths, allow v2_* for isolated CLI tools, but refuse V1/V3.
+            if path.name in {"best.pt", "final.pt", "v3_best.pt", "v3_final.pt"}:
+                raise ModelUnavailableError(
+                    f"Refusing to load obsolete checkpoint {path.name}. "
+                    "Active model is models/checkpoints/v4_best.pt."
+                )
         return path
     root = Path(__file__).resolve().parent.parent
-    v2_best = root / "models" / "checkpoints" / "v2_best.pt"
-    if v2_best.is_file():
-        return v2_best
+    v4_best = root / "models" / "checkpoints" / "v4_best.pt"
+    if v4_best.is_file():
+        return v4_best
     raise ModelUnavailableError(
-        "No trained checkpoint found at models/checkpoints/v2_best.pt."
+        "No trained checkpoint found at models/checkpoints/v4_best.pt."
     )
 
 

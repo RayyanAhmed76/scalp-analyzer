@@ -29,7 +29,7 @@ def fake_result(rgb_image: np.ndarray, class_mask: np.ndarray) -> InferenceResul
     return InferenceResult(
         original_width=rgb_image.shape[1],
         original_height=rgb_image.shape[0],
-        inference_resolution=64,
+        inference_resolution=768,
         scalp_pixel_count=int(np.count_nonzero(class_mask == CLASS_SCALP)),
         scalp_pixel_percentage=10.0,
         hair_pixel_count=int(np.count_nonzero(class_mask == CLASS_HAIR)),
@@ -63,19 +63,20 @@ def test_legacy_analyze_route_removed():
 
 
 @pytest.mark.django_db
-def test_v2_analyze_with_mock(tmp_path, jpeg_bytes, fake_result, settings):
+def test_v4_analyze_with_mock(tmp_path, jpeg_bytes, fake_result, settings):
     settings.MEDIA_ROOT = tmp_path / "media"
     settings.MEDIA_ROOT.mkdir()
     client = Client()
     uploaded = SimpleUploadedFile("scalp.jpg", jpeg_bytes, content_type="image/jpeg")
     with (
-        patch("analysis.v2_services.v2_checkpoint_path", return_value=Path("models/checkpoints/v2_best.pt")),
-        patch("analysis.v2_services.run_inference", return_value=fake_result),
+        patch("analysis.v4_services.v4_checkpoint_path", return_value=Path("models/checkpoints/v4_best.pt")),
+        patch("analysis.v4_services.run_inference", return_value=fake_result),
     ):
-        response = client.post("/api/region/v2/analyze/", {"image": uploaded})
+        response = client.post("/api/region/v4/analyze/", {"image": uploaded})
     assert response.status_code == 200
     body = response.json()
     assert body["success"] is True
+    assert body["model"] == "region_v4"
     assert body["scalp_pixel_percentage"] == 10.0
     assert body["hair_pixel_percentage"] == 20.0
     assert "severity" not in body

@@ -1,0 +1,38 @@
+{
+  "epoch": 19,
+  "metrics": {
+    "epoch": 19,
+    "training_loss": 0.109374,
+    "validation_loss": 0.145071,
+    "scalp": {
+      "dice": 0.952861,
+      "iou": 0.909967,
+      "precision": 0.979359,
+      "recall": 0.92776
+    },
+    "hair": {
+      "dice": 0.830289,
+      "iou": 0.709824,
+      "precision": 0.756623,
+      "recall": 0.919846
+    },
+    "macro_dice": 0.891575,
+    "macro_iou": 0.809895
+  },
+  "saved_at": "2026-08-14T18:10:53.862482+00:00",
+  "kind": "v4_final",
+  "seed": 44,
+  "encoder_weights": null,
+  "resolution": 768,
+  "classes": {
+    "0": "background",
+    "1": "scalp",
+    "2": "hair"
+  },
+  "data_dir": "data/processed/region_v4",
+  "class_weights": [
+    0.2,
+    1.4,
+    2.2
+  ]
+}

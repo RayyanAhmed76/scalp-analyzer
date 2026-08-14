@@ -86,12 +86,13 @@ def assert_mask_alignment(original: np.ndarray, scalp: np.ndarray, hair: np.ndar
 def run_v2_inference_on_path(image_path: Path):
     checkpoint = v2_checkpoint_path()
     timeout = float(getattr(settings, "V2_INFERENCE_TIMEOUT_SECONDS", 120))
+    size = int(getattr(settings, "V2_INFERENCE_SIZE", 512))
     with ThreadPoolExecutor(max_workers=1) as pool:
         future = pool.submit(
             run_inference,
             image_path,
             checkpoint_path=checkpoint,
-            size=getattr(settings, "INFERENCE_SIZE", 512),
+            size=size,
         )
         try:
             result = future.result(timeout=timeout)
@@ -102,18 +103,20 @@ def run_v2_inference_on_path(image_path: Path):
 
 
 def analyze_v2_upload(uploaded: UploadedFile) -> dict:
+    """Ephemeral V2 backup inference: never persists user uploads."""
     validate_image_upload(uploaded)
     suffix = Path(getattr(uploaded, "name", "") or "upload.jpg").suffix.lower() or ".jpg"
     if suffix not in {".jpg", ".jpeg", ".png", ".webp"}:
         raise UploadError({"image": "Unsupported image format. Use JPEG, PNG, or WebP."})
     uploaded.seek(0)
     tmp = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
+    tmp_path = Path(tmp.name)
     try:
         tmp.write(uploaded.read())
         tmp.close()
-        result, checkpoint = run_v2_inference_on_path(Path(tmp.name))
+        result, checkpoint = run_v2_inference_on_path(tmp_path)
     finally:
-        Path(tmp.name).unlink(missing_ok=True)
+        tmp_path.unlink(missing_ok=True)
 
     return {
         "success": True,
@@ -122,6 +125,7 @@ def analyze_v2_upload(uploaded: UploadedFile) -> dict:
         "label": V2_LABEL,
         "checkpoint": "models/checkpoints/v2_best.pt",
         "checkpoint_name": checkpoint.name,
+        "persisted_upload": False,
         "image": _jpeg_data_url(result.original),
         "class_mask": _png_data_url(result.class_mask),
         "scalp_mask": _png_data_url(_rgba_layer(result.scalp_mask, SCALP_COLOR_RGB)),

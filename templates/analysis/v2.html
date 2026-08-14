@@ -122,5 +122,9 @@
 {% endblock %}
 
 {% block extra_js %}
+<script>
+  window.SCALP_ANALYSIS_API = "{{ analyze_api_url|default:'/api/region/v4/analyze/' }}";
+  window.SCALP_ACTIVE_MODEL = "{{ active_region_model|default:'v4' }}";
+</script>
 <script src="{% static 'js/v2_analysis.js' %}?v={{ asset_version|default:'0' }}"></script>
 {% endblock %}

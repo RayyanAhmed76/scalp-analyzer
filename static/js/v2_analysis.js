@@ -1,5 +1,6 @@
 (() => {
   const DEFAULT_OPACITY = 0.5;
+  const ANALYZE_API = window.SCALP_ANALYSIS_API || "/api/region/v4/analyze/";
   const state = {
     file: null,
     capturedBlob: null,
@@ -215,7 +216,7 @@
     const body = new FormData();
     body.append("image", blob, state.file?.name || "capture.jpg");
     try {
-      const response = await fetch("/api/region/v2/analyze/", {
+      const response = await fetch(ANALYZE_API, {
         method: "POST",
         body,
         headers: { "X-CSRFToken": csrfToken() },

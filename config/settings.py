@@ -1,6 +1,6 @@
 """Django settings for scalp-region-ai.
 
-Independent project. Active model: Region V2 (v2_best.pt).
+Independent project. Active model: Region V4 (v4_best.pt).
 """
 
 from pathlib import Path
@@ -111,10 +111,18 @@ ALLOWED_IMAGE_MIMES = {
     "image/bmp",
 }
 
-# Active model: Region V2 only
-INFERENCE_SIZE = 512
+# Active production model for /analysis/ ("v4" or "v2" for emergency rollback).
+ACTIVE_REGION_MODEL = os.environ.get("ACTIVE_REGION_MODEL", "v4").strip().lower()
+if ACTIVE_REGION_MODEL not in {"v2", "v4"}:
+    ACTIVE_REGION_MODEL = "v4"
+
+INFERENCE_SIZE = int(os.environ.get("INFERENCE_SIZE", "768" if ACTIVE_REGION_MODEL == "v4" else "512"))
+CHECKPOINT_V4_BEST = BASE_DIR / "models" / "checkpoints" / "v4_best.pt"
+V4_INFERENCE_TIMEOUT_SECONDS = int(os.environ.get("V4_INFERENCE_TIMEOUT_SECONDS", "180"))
+# Preserved rollback/backup checkpoint — do not delete or overwrite.
 CHECKPOINT_V2_BEST = BASE_DIR / "models" / "checkpoints" / "v2_best.pt"
 V2_INFERENCE_TIMEOUT_SECONDS = int(os.environ.get("V2_INFERENCE_TIMEOUT_SECONDS", "120"))
+V2_INFERENCE_SIZE = int(os.environ.get("V2_INFERENCE_SIZE", "512"))
 
 ENCODER_NAME = "resnet18"
 ENCODER_WEIGHTS = None
