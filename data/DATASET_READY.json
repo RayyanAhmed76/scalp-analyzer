@@ -1,0 +1,18 @@
+{
+  "ready": true,
+  "status": "READY_FOR_TRAINING",
+  "created_at": "2026-08-13T13:00:00+00:00",
+  "counts": {
+    "train": 25,
+    "val": 6,
+    "test": 6
+  },
+  "total": 37,
+  "split": "approved 25/6/6 from data/annotations/verified, seed=37",
+  "classes": {
+    "0": "background",
+    "1": "scalp",
+    "2": "hair"
+  },
+  "note": "Region V1 baseline only. 37 target-domain images. The 500-image dermoscopic hair dataset is not included."
+}

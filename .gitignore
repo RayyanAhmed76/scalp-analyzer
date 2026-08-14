@@ -1,0 +1,115 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+dist/
+build/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Django
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+*.pot
+
+# Environment
+.env
+.env.local
+
+# Media and generated outputs
+media/uploads/
+media/masks/
+media/overlays/
+media/results/
+outputs/inference/*
+outputs/visualizations/*
+outputs/audit/*
+!outputs/inference/.gitkeep
+!outputs/visualizations/.gitkeep
+!outputs/audit/.gitkeep
+
+# Checkpoints (created only after training starts)
+models/checkpoints/*.pt
+models/checkpoints/*.pth
+models/checkpoints/*.ckpt
+!models/checkpoints/.gitkeep
+
+# Processed data (extracted copies; never commit raw ZIPs if large)
+data/processed/
+data/train/*
+data/val/*
+data/test/*
+!data/train/.gitkeep
+!data/val/.gitkeep
+!data/test/.gitkeep
+!data/processed/.gitkeep
+
+# Keep original ZIP placeholders; ignore extracted zip contents
+data/raw/**/extracted/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Pytest / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Torch / SMP caches
+.cache/
+
+.venv/
+__pycache__/
+*.pyc
+.env
+db.sqlite3
+media/
+staticfiles/
+*.log
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Django
+db.sqlite3
+media/
+staticfiles/
+
+# Environment
+.env
+
+# Raw datasets
+data/raw/
+
+# Training datasets
+data/train/
+data/val/
+data/test/
+data/processed/
+
+# ML outputs
+outputs/
+
+# Model checkpoints
+models/checkpoints/*.pt
+
+# Logs
+*.log

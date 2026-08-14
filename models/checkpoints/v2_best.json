@@ -1,0 +1,33 @@
+{
+  "epoch": 16,
+  "metrics": {
+    "epoch": 16,
+    "training_loss": 0.311229,
+    "validation_loss": 0.404577,
+    "scalp": {
+      "dice": 0.461835,
+      "iou": 0.300251,
+      "precision": 0.369706,
+      "recall": 0.615121
+    },
+    "hair": {
+      "dice": 0.838592,
+      "iou": 0.722048,
+      "precision": 0.900157,
+      "recall": 0.784909
+    },
+    "macro_dice": 0.650214,
+    "macro_iou": 0.511149
+  },
+  "saved_at": "2026-08-13T15:28:46.901877+00:00",
+  "kind": "v2_best",
+  "seed": 60,
+  "encoder_weights": null,
+  "resolution": 512,
+  "classes": {
+    "0": "background",
+    "1": "scalp",
+    "2": "hair"
+  },
+  "data_dir": "data/processed/region_v2_experiment"
+}

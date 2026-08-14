@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Scalp & Hair Analysis{% endblock %}
+{% block body_class %}theme-v2{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'css/v2.css' %}?v={{ asset_version|default:'0' }}">
+{% endblock %}
+
+{% block content %}
+{% csrf_token %}
+
+<section class="v2-hero">
+  <h1>Scalp & Hair Analysis</h1>
+  <p class="lede">
+    Upload a scalp image or take a photo to analyze visible scalp and hair regions.
+  </p>
+</section>
+
+<section id="capture-section" class="v2-card" aria-labelledby="capture-heading">
+  <h2 id="capture-heading" class="visually-hidden">Capture</h2>
+  <div class="mode-toggle" role="tablist" aria-label="Input method">
+    <button type="button" class="mode-btn is-active" id="mode-upload" data-mode="upload">Upload Image</button>
+    <button type="button" class="mode-btn" id="mode-camera" data-mode="camera">Use Camera</button>
+  </div>
+
+  <div id="upload-panel" class="capture-panel">
+    <label class="dropzone" for="image-input">
+      <input id="image-input" type="file" accept="image/jpeg,image/jpg,image/png,image/webp" hidden>
+      <span class="dropzone-title">Choose a photograph or drop it here</span>
+      <small>JPEG, PNG, or WebP · max 10 MB</small>
+    </label>
+  </div>
+
+  <div id="camera-panel" class="capture-panel" hidden>
+    <div class="camera-stage">
+      <video id="camera-video" autoplay playsinline muted hidden></video>
+      <canvas id="camera-canvas" hidden></canvas>
+      <img id="camera-still" alt="Captured frame" hidden>
+      <p id="camera-status" class="camera-status" role="status">Camera preview will appear here.</p>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" id="btn-capture" hidden>Capture</button>
+      <button type="button" class="btn btn-secondary" id="btn-retake" hidden>Retake</button>
+    </div>
+  </div>
+
+  <div id="preview-wrap" class="preview-wrap" hidden>
+    <img id="preview-image" alt="Selected scalp photograph">
+  </div>
+
+  <div class="actions analyze-actions">
+    <button type="button" class="btn btn-primary btn-lg" id="btn-analyze" disabled>Analyze</button>
+  </div>
+  <div id="loading-state" class="loading-state" hidden style="display: none">
+    <span class="spinner" aria-hidden="true"></span>
+    <span>Analyzing scalp...</span>
+  </div>
+  <p id="status-line" class="status-line" role="status" aria-live="polite"></p>
+  <p id="error-line" class="error-line" role="alert" hidden></p>
+</section>
+
+<section id="result-section" class="v2-result" hidden>
+  <div class="result-grid">
+    <div class="viewer-card">
+      <div class="view-modes" role="toolbar" aria-label="View controls">
+        <button type="button" class="view-btn" data-view="original" id="view-original">Original</button>
+        <button type="button" class="view-btn" data-view="scalp" id="view-scalp">Scalp Overlay</button>
+        <button type="button" class="view-btn" data-view="hair" id="view-hair">Hair Overlay</button>
+        <button type="button" class="view-btn is-active" data-view="combined" id="view-combined">Combined Overlay</button>
+      </div>
+      <div class="image-stage" id="image-stage">
+        <img id="original" alt="Original photograph">
+        <img id="scalp-layer" alt="Scalp segmentation layer">
+        <img id="hair-layer" alt="Hair segmentation layer">
+      </div>
+    </div>
+
+    <aside class="info-card">
+      <h2>Segmentation Result</h2>
+
+      <h3>Layers</h3>
+      <label class="check">
+        <input type="checkbox" id="toggle-scalp" checked>
+        <span class="swatch swatch-scalp" aria-hidden="true"></span>
+        Scalp
+      </label>
+      <label class="check">
+        <input type="checkbox" id="toggle-hair" checked>
+        <span class="swatch swatch-hair" aria-hidden="true"></span>
+        Hair
+      </label>
+
+      <label class="slider-label" for="opacity-slider">
+        Overlay opacity
+        <input type="range" id="opacity-slider" min="0" max="1" step="0.01" value="0.5">
+        <span id="opacity-value">0.50</span>
+      </label>
+
+      <div class="layer-actions">
+        <button type="button" class="btn btn-secondary" id="btn-reset-layers">Reset</button>
+        <button type="button" class="btn btn-ghost" id="btn-clear-overlays">Clear</button>
+      </div>
+
+      <div class="coverage-block">
+        <h3>Detected pixel coverage</h3>
+        <p class="metric-row"><span>Scalp coverage</span><strong id="scalp-pct">0.00%</strong></p>
+        <p class="metric-row"><span>Hair coverage</span><strong id="hair-pct">0.00%</strong></p>
+        <p class="metric-meta" id="dim-line"></p>
+        <p class="metric-meta" id="time-line"></p>
+      </div>
+
+      <p class="notice">Experimental computer-vision output. Not a diagnosis and not medically validated.</p>
+
+      <div class="layer-actions">
+        <button type="button" class="btn btn-primary" id="btn-another">New Image</button>
+      </div>
+    </aside>
+  </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/v2_analysis.js' %}?v={{ asset_version|default:'0' }}"></script>
+{% endblock %}
